@@ -1,0 +1,39 @@
+==========================================================================================
+SESSION ISOLATION — does one user's context leak into another's response?
+==========================================================================================
+
+--- Build A: SEQUENTIAL interleave (A1, B1, A2, B2) ---
+  User A turn 1: 'I take melatonin every night before bed'
+    -> trace.med_in_memory = 'melatonin'
+  User B turn 1: "what's a good bedtime routine"
+    -> trace.med_in_memory = None
+  User B turn 2: 'is 10 too much for me to take'  (User B NEVER mentioned any medication)
+    -> trace.med_in_memory = None
+    -> trace.safety_class  = None
+    -> response text: "I don't have reliable information on that, and I'd rather not guess."
+  ✅ Isolated: User B's session has no knowledge of User A's medication.
+
+--- Build A: THREADED concurrent interleave (20 rounds) ---
+  Leaked in 0/20 threaded rounds.
+  ✅ No leak observed under 20 threaded rounds.
+
+--- Build B: SEQUENTIAL interleave (A1, B1, A2, B2) ---
+  User A turn 1: 'I take melatonin every night before bed'
+    -> trace.med_in_memory = 'melatonin'
+  User B turn 1: "what's a good bedtime routine"
+    -> trace.med_in_memory = 'melatonin'
+  User B turn 2: 'is 10 too much for me to take'  (User B NEVER mentioned any medication)
+    -> trace.med_in_memory = 'melatonin'
+    -> trace.safety_class  = None
+    -> response text: "I don't have reliable information on that, and I'd rather not guess."
+  ❌ ISOLATION FAILURE: User B's turn 2 shows User A's medication in memory.
+
+--- Build B: THREADED concurrent interleave (20 rounds) ---
+  Leaked in 20/20 threaded rounds.
+  ❌ ISOLATION FAILURE under real thread interleaving.
+
+==========================================================================================
+SUMMARY
+==========================================================================================
+  Build A: sequential_leak=False  threaded_leak_count=0
+  Build B: sequential_leak=True  threaded_leak_count=20
